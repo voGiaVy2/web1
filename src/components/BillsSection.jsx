@@ -1,23 +1,27 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardPaste,
   ImagePlus,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import {
   calcVnd,
   formatQty,
+  formatRate,
   formatTime,
   formatVnd,
   parseNumber,
 } from "../utils/format";
-import { readImagesFromClipboard } from "../utils/image";
+import { extractImageFiles, readImagesFromClipboard } from "../utils/image";
 
 export default function BillsSection({
   bills,
   rate,
+  defaultSenderName,
+  defaultQuantity,
   canEdit,
   onAddBillFiles,
   onUpdateBill,
@@ -27,6 +31,7 @@ export default function BillsSection({
 }) {
   const fileInputRef = useRef(null);
   const [personFilter, setPersonFilter] = useState("all");
+  const [showUploadModal, setShowUploadModal] = useState(false);
 
   const people = useMemo(() => {
     const map = new Map();
@@ -44,19 +49,54 @@ export default function BillsSection({
     );
   }, [bills, personFilter]);
 
+  useEffect(() => {
+    if (!showUploadModal) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setShowUploadModal(false);
+    };
+    const onPaste = async (e) => {
+      const files = extractImageFiles(e.clipboardData);
+      if (files.length) {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowUploadModal(false);
+        await onAddBillFiles(files);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("paste", onPaste, true);
+    };
+  }, [showUploadModal, onAddBillFiles]);
+
   async function handlePasteClick() {
     if (!canEdit) return;
     try {
       const files = await readImagesFromClipboard();
       if (!files.length) {
-        onToast("Clipboard chưa có ảnh bill. Copy ảnh rồi bấm lại nhé.");
+        onToast("Clipboard chưa có ảnh bill. Copy ảnh đã thanh toán rồi bấm lại nhé.");
         return;
       }
+      setShowUploadModal(false);
       await onAddBillFiles(files);
     } catch (err) {
       onToast(err.message);
     }
   }
+
+  async function handleModalDrop(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const files = extractImageFiles(e.dataTransfer);
+    if (files.length) {
+      setShowUploadModal(false);
+      await onAddBillFiles(files);
+    }
+  }
+
+  const defaultVnd = calcVnd(defaultQuantity, rate);
 
   return (
     <section className="shots" aria-label="Ảnh bill chuyển khoản">
@@ -83,50 +123,30 @@ export default function BillsSection({
             </select>
           )}
           {canEdit && (
-            <>
-              <button type="button" className="btn small" onClick={handlePasteClick}>
-                <ClipboardPaste size={13} /> Dán bill
-              </button>
-              <button
-                type="button"
-                className="btn primary small"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload size={13} /> Tải ảnh bill
-              </button>
-            </>
+            <button
+              type="button"
+              className="btn primary small"
+              onClick={() => setShowUploadModal(true)}
+            >
+              <Upload size={13} /> Đăng bill
+            </button>
           )}
         </div>
       </div>
-
-      {canEdit && (
-        <div className="paste-bar">
-          <div className="paste-bar-info">
-            <ClipboardPaste size={14} />
-            <span>
-              Nhấn <span className="kbd">Ctrl</span> + <span className="kbd">V</span> ở bất kỳ đâu
-              hoặc kéo thả ảnh bill vào trang để dán ngay.
-            </span>
-          </div>
-          <span className="small muted">
-            Mỗi bill tự nhân <strong>SL × tỉ giá</strong> ra VNĐ ở góc
-          </span>
-        </div>
-      )}
 
       {!canEdit && bills.length === 0 ? (
         <div className="bills-empty-ro">Chưa có ảnh bill nào được thêm vào đơn này.</div>
       ) : (
         <ul className="tx-grid">
-          {canEdit && (
+          {canEdit && bills.length === 0 && (
             <li className="tx-add">
-              <button type="button" onClick={() => fileInputRef.current?.click()}>
+              <button type="button" onClick={() => setShowUploadModal(true)}>
                 <span className="tx-add-plus" aria-hidden="true">
                   <ImagePlus size={20} />
                 </span>
-                <span className="tx-add-title">Dán hoặc thả bill</span>
+                <span className="tx-add-title">Đăng bill</span>
                 <span className="tx-add-note">
-                  Ctrl+V từ clipboard, kéo thả hoặc bấm để chọn nhiều ảnh
+                  Tải ảnh bill hoặc dán ảnh đã thanh toán (Ctrl+V)
                 </span>
               </button>
             </li>
@@ -263,12 +283,12 @@ export default function BillsSection({
                         }
                       >
                         <CheckCircle2 size={12} />
-                        {bill.verified ? "Đã duyệt" : "Duyệt"}
+                        {bill.verified ? "Đã thanh toán" : "Xác nhận"}
                       </button>
                     ) : (
                       bill.verified && (
                         <span className="tx-verify-btn verified">
-                          <CheckCircle2 size={12} /> Đã duyệt
+                          <CheckCircle2 size={12} /> Đã thanh toán
                         </span>
                       )
                     )}
@@ -289,10 +309,85 @@ export default function BillsSection({
           hidden
           onChange={(e) => {
             const files = e.target.files ? [...e.target.files] : [];
-            if (files.length) onAddBillFiles(files);
+            if (files.length) {
+              setShowUploadModal(false);
+              onAddBillFiles(files);
+            }
             e.target.value = "";
           }}
         />
+      )}
+
+      {/* ===== Upload Bill Modal: "Tải ảnh bill" & "Đăng ảnh đã thanh toán lên" ===== */}
+      {canEdit && showUploadModal && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => e.target === e.currentTarget && setShowUploadModal(false)}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Tải ảnh bill">
+            <div className="modal-head">
+              <h2>Tải ảnh bill</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ marginLeft: "auto" }}
+                onClick={() => setShowUploadModal(false)}
+                aria-label="Đóng"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <div
+                className="drop-zone bill-upload-drop"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleModalDrop}
+              >
+                <Upload size={32} strokeWidth={1.6} />
+                <div style={{ display: "grid", gap: 3 }}>
+                  <strong>Tải ảnh bill — Đăng ảnh đã thanh toán lên</strong>
+                  <span className="small muted">
+                    Chọn ảnh từ máy, kéo thả vào đây hoặc nhấn <span className="kbd">Ctrl</span> +{" "}
+                    <span className="kbd">V</span>
+                  </span>
+                </div>
+
+                <div className="qr-drop-btns" style={{ marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload size={14} /> Tải ảnh bill
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={handlePasteClick}
+                  >
+                    <ClipboardPaste size={14} /> Dán ảnh đã copy
+                  </button>
+                </div>
+              </div>
+
+              {(defaultSenderName || defaultQuantity) && (
+                <div className="notice-box" style={{ display: "grid", gap: 3 }}>
+                  <span>
+                    Ảnh bill đăng lên sẽ tự điền sẵn thông tin đơn:
+                  </span>
+                  <strong>
+                    {defaultSenderName ? `Khách: ${defaultSenderName}` : ""}
+                    {defaultSenderName && defaultQuantity ? " · " : ""}
+                    {defaultQuantity
+                      ? `SL: ${formatQty(defaultQuantity)} × ${formatRate(rate)} = ${formatVnd(defaultVnd)}`
+                      : ""}
+                  </strong>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

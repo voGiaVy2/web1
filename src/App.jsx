@@ -587,13 +587,21 @@ export default function App() {
             )
           : compressed;
 
-        const newBills = uploadedUrls.map((imageUrl) => ({
+        const orderStats = getOrderStats(activeOrder, state.globalRate);
+        const autoQty =
+          orderStats.remainingQty > 0
+            ? String(orderStats.remainingQty)
+            : activeOrder.quantity
+              ? String(activeOrder.quantity)
+              : "";
+
+        const newBills = uploadedUrls.map((imageUrl, idx) => ({
           id: makeId(12),
           imageUrl,
           senderName: activeOrder.customerName || "",
-          quantity: "",
+          quantity: idx === 0 ? autoQty : "",
           note: "",
-          verified: false,
+          verified: true,
           createdAt: now,
         }));
 
@@ -615,14 +623,14 @@ export default function App() {
         }));
         showToast(
           newBills.length > 1
-            ? `Đã dán ${newBills.length} bill mới`
-            : "Đã dán bill mới — nhập số lượng để tự tính VNĐ"
+            ? `Đã đăng ${newBills.length} ảnh bill đã thanh toán`
+            : "Đã đăng ảnh bill đã thanh toán"
         );
       } catch (err) {
         showToast(`Lỗi khi thêm bill: ${err.message}`);
       }
     },
-    [canEdit, activeOrder, updateLocalState, showToast]
+    [canEdit, activeOrder, state.globalRate, updateLocalState, showToast]
   );
 
   const handleUpdateBill = useCallback(
@@ -701,7 +709,7 @@ export default function App() {
       }));
       showToast("Đã xóa ảnh bill");
     },
-    [canEdit, activeOrder, updateLocalState, showToast]
+    [canEdit, activeOrder, state.globalRate, updateLocalState, showToast]
   );
 
   const handleAddGuest = useCallback(
@@ -1366,6 +1374,12 @@ export default function App() {
                   <BillsSection
                     bills={activeOrder.bills || []}
                     rate={activeStats.rate}
+                    defaultSenderName={activeOrder.customerName || ""}
+                    defaultQuantity={
+                      activeStats.remainingQty > 0
+                        ? String(activeStats.remainingQty)
+                        : activeOrder.quantity || ""
+                    }
                     canEdit={canEdit && !activeOrder._fromSnapshot}
                     onAddBillFiles={handleAddBillFiles}
                     onUpdateBill={handleUpdateBill}
