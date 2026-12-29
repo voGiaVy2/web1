@@ -54,9 +54,14 @@ export function compressImageToDataUrl(file, { maxSide = 1100, quality = 0.78 } 
 
 export async function readImagesFromClipboard() {
   if (!navigator.clipboard || typeof navigator.clipboard.read !== "function") {
-    throw new Error("Trình duyệt không hỗ trợ đọc clipboard bằng nút bấm. Hãy nhấn Ctrl+V.");
+    throw new Error("Trình duyệt chưa hỗ trợ nút Dán. Hãy bấm vào khung QR rồi nhấn Ctrl+V.");
   }
-  const items = await navigator.clipboard.read();
+  let items;
+  try {
+    items = await navigator.clipboard.read();
+  } catch {
+    throw new Error("Trình duyệt đang chặn quyền Clipboard. Hãy bấm Cho phép hoặc nhấn Ctrl+V.");
+  }
   const files = [];
   for (const item of items) {
     const imgType = item.types.find((t) => t.startsWith("image/"));

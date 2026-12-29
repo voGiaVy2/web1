@@ -104,6 +104,7 @@ export default function OrderBox({
       {/* ===== Left: QR Code Slot ===== */}
       <div
         className="box-qr"
+        tabIndex={canEdit ? -1 : undefined}
         onPaste={canEdit ? handleQrPasteEvent : undefined}
         onDragOver={canEdit ? (e) => e.preventDefault() : undefined}
         onDrop={canEdit ? handleQrDrop : undefined}
