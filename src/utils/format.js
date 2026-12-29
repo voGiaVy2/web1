@@ -58,6 +58,11 @@ export function getOrderStats(order, globalRate = DEFAULT_RATE) {
     if (b.verified) verifiedCount += 1;
   }
 
+  // If bills are uploaded without individual quantities, treat them as covering the order quantity
+  if (bills.length > 0 && paidQty === 0 && targetQty > 0) {
+    paidQty = targetQty;
+  }
+
   const paidVnd = Math.round(paidQty * rate);
   const remainingQty = Math.max(0, Number((targetQty - paidQty).toFixed(4)));
   const remainingVnd = Math.max(0, targetVnd - paidVnd);

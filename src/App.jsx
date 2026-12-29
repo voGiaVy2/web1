@@ -709,7 +709,7 @@ export default function App() {
       }));
       showToast("Đã xóa ảnh bill");
     },
-    [canEdit, activeOrder, state.globalRate, updateLocalState, showToast]
+    [canEdit, activeOrder, updateLocalState, showToast]
   );
 
   const handleAddGuest = useCallback(

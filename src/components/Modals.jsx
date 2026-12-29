@@ -700,10 +700,10 @@ export function Lightbox({ item, onClose }) {
         )}
         <button
           type="button"
-          className="btn small"
-          onClick={() => downloadDataUrl(item.src, "anh-don.jpg")}
+          className="btn primary small"
+          onClick={() => downloadDataUrl(item.src, item.filename || "anh-bill.jpg")}
         >
-          <Download size={13} /> Tải ảnh
+          <Download size={13} /> {item.downloadLabel || "Tải ảnh bill"}
         </button>
         <button type="button" className="btn small" onClick={onClose}>
           <X size={13} /> Đóng (Esc)

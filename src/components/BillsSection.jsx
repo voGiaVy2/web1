@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardPaste,
+  Download,
   ImagePlus,
   Trash2,
   Upload,
@@ -13,7 +14,6 @@ import {
   formatRate,
   formatTime,
   formatVnd,
-  parseNumber,
 } from "../utils/format";
 import { extractImageFiles, readImagesFromClipboard } from "../utils/image";
 
@@ -98,6 +98,15 @@ export default function BillsSection({
 
   const defaultVnd = calcVnd(defaultQuantity, rate);
 
+  const openBillDownloadView = (bill) => {
+    onZoom({
+      src: bill.imageUrl,
+      title: `Bill đã thanh toán${bill.senderName ? ` — ${bill.senderName}` : ""}`,
+      downloadLabel: "Tải ảnh bill",
+      filename: `bill-${bill.id.slice(0, 6)}.jpg`,
+    });
+  };
+
   return (
     <section className="shots" aria-label="Ảnh bill chuyển khoản">
       <div className="shots-head">
@@ -152,151 +161,101 @@ export default function BillsSection({
             </li>
           )}
 
-          {filtered.map((bill) => {
-            const qtyNum = parseNumber(bill.quantity);
-            const billVnd = calcVnd(bill.quantity, rate);
-            const needsAmount = qtyNum === null || qtyNum <= 0;
+          {filtered.map((bill) => (
+            <li key={bill.id} className="tx-card verified">
+              <div className="tx-thumb-wrap">
+                <button
+                  type="button"
+                  className="tx-thumb"
+                  onClick={() => openBillDownloadView(bill)}
+                  aria-label="Xem và tải ảnh bill"
+                >
+                  <img src={bill.imageUrl} alt={bill.senderName || "Ảnh bill đã thanh toán"} />
+                </button>
 
-            return (
-              <li
-                key={bill.id}
-                className={`tx-card${needsAmount ? " needs-amount" : ""}${
-                  bill.verified ? " verified" : ""
-                }`}
-              >
-                <div className="tx-thumb-wrap">
+                <span className="tx-badge-corner good">Đã thanh toán</span>
+
+                {canEdit && (
                   <button
                     type="button"
-                    className="tx-thumb"
-                    onClick={() =>
-                      onZoom({
-                        src: bill.imageUrl,
-                        title: `Bill ${bill.senderName || ""} ${
-                          billVnd !== null ? `— ${formatVnd(billVnd)}` : ""
-                        }`,
-                      })
-                    }
-                    aria-label="Phóng to ảnh bill"
+                    className="tx-delete"
+                    onClick={() => onDeleteBill(bill.id)}
+                    title="Xóa bill này"
+                    aria-label="Xóa bill"
                   >
-                    <img src={bill.imageUrl} alt={bill.senderName || "Ảnh bill"} />
+                    <Trash2 size={14} />
                   </button>
+                )}
+              </div>
 
-                  <span className={`tx-badge-corner${billVnd !== null ? " good" : " warn"}`}>
-                    {billVnd !== null ? formatVnd(billVnd) : "Chưa nhập SL"}
-                  </span>
+              <div className="tx-body">
+                {canEdit ? (
+                  <>
+                    <input
+                      type="text"
+                      className="tx-input"
+                      value={bill.senderName || ""}
+                      placeholder="Tên khách..."
+                      onChange={(e) =>
+                        onUpdateBill(bill.id, { senderName: e.target.value })
+                      }
+                    />
 
-                  {canEdit && (
                     <button
                       type="button"
-                      className="tx-delete"
-                      onClick={() => onDeleteBill(bill.id)}
-                      title="Xóa bill này"
-                      aria-label="Xóa bill"
+                      className="tx-paid-btn"
+                      onClick={() => openBillDownloadView(bill)}
                     >
-                      <Trash2 size={14} />
+                      <CheckCircle2 size={15} />
+                      <span>Đã thanh toán</span>
+                      <span className="tx-paid-sub">
+                        <Download size={12} /> Tải ảnh bill
+                      </span>
                     </button>
-                  )}
+
+                    <input
+                      type="text"
+                      className="tx-input"
+                      value={bill.note || ""}
+                      placeholder="Ghi chú (tùy chọn)"
+                      onChange={(e) => onUpdateBill(bill.id, { note: e.target.value })}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <div className="ro-text-line">
+                      {bill.senderName?.trim() || "Khách hàng"}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="tx-paid-btn"
+                      onClick={() => openBillDownloadView(bill)}
+                    >
+                      <CheckCircle2 size={15} />
+                      <span>Đã thanh toán</span>
+                      <span className="tx-paid-sub">
+                        <Download size={12} /> Tải ảnh bill
+                      </span>
+                    </button>
+
+                    {bill.note && <div className="ro-note-line">{bill.note}</div>}
+                  </>
+                )}
+
+                <div className="tx-foot">
+                  <span className="tabular">{formatTime(bill.createdAt)}</span>
+                  <button
+                    type="button"
+                    className="tx-verify-btn verified"
+                    onClick={() => openBillDownloadView(bill)}
+                  >
+                    <Download size={11} /> Tải ảnh bill
+                  </button>
                 </div>
-
-                <div className="tx-body">
-                  {canEdit ? (
-                    <>
-                      <input
-                        type="text"
-                        className="tx-input"
-                        value={bill.senderName || ""}
-                        placeholder="Tên người chuyển..."
-                        onChange={(e) =>
-                          onUpdateBill(bill.id, { senderName: e.target.value })
-                        }
-                      />
-
-                      <div className="qty-wrap compact">
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          className="qty-native-input tabular"
-                          value={bill.quantity ?? ""}
-                          placeholder="Số lượng"
-                          onChange={(e) =>
-                            onUpdateBill(bill.id, { quantity: e.target.value })
-                          }
-                        />
-                        <div className="qty-meta-row">
-                          <span className="qty-formula-hint">
-                            {qtyNum !== null && qtyNum > 0
-                              ? `${formatQty(qtyNum)} × ${Math.round(rate).toLocaleString("vi-VN")}`
-                              : "SL bill"}
-                          </span>
-                          <span
-                            className={`qty-corner-vnd${billVnd === null ? " empty" : ""}`}
-                            style={{ fontSize: 10.5, padding: "2px 6px" }}
-                          >
-                            {billVnd !== null ? `= ${formatVnd(billVnd)}` : "0 ₫"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <input
-                        type="text"
-                        className="tx-input"
-                        value={bill.note || ""}
-                        placeholder="Ghi chú (tùy chọn)"
-                        onChange={(e) => onUpdateBill(bill.id, { note: e.target.value })}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <div className="ro-text-line">
-                        {bill.senderName?.trim() || "Chưa ghi tên"}
-                      </div>
-
-                      <div className="ro-qty-box compact">
-                        <span>{qtyNum !== null && qtyNum > 0 ? formatQty(qtyNum) : "0"}</span>
-                        <div className="qty-meta-row">
-                          <span className="qty-formula-hint">
-                            {qtyNum !== null && qtyNum > 0
-                              ? `${formatQty(qtyNum)} × ${Math.round(rate).toLocaleString("vi-VN")}`
-                              : "SL bill"}
-                          </span>
-                          <span
-                            className={`qty-corner-vnd${billVnd === null ? " empty" : ""}`}
-                            style={{ fontSize: 10.5, padding: "2px 6px" }}
-                          >
-                            {billVnd !== null ? `= ${formatVnd(billVnd)}` : "0 ₫"}
-                          </span>
-                        </div>
-                      </div>
-
-                      {bill.note && <div className="ro-note-line">{bill.note}</div>}
-                    </>
-                  )}
-
-                  <div className="tx-foot">
-                    <span className="tabular">{formatTime(bill.createdAt)}</span>
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        className={`tx-verify-btn${bill.verified ? " verified" : ""}`}
-                        onClick={() =>
-                          onUpdateBill(bill.id, { verified: !bill.verified })
-                        }
-                      >
-                        <CheckCircle2 size={12} />
-                        {bill.verified ? "Đã thanh toán" : "Xác nhận"}
-                      </button>
-                    ) : (
-                      bill.verified && (
-                        <span className="tx-verify-btn verified">
-                          <CheckCircle2 size={12} /> Đã thanh toán
-                        </span>
-                      )
-                    )}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
+              </div>
+            </li>
+          ))}
         </ul>
       )}
 
@@ -373,9 +332,7 @@ export default function BillsSection({
 
               {(defaultSenderName || defaultQuantity) && (
                 <div className="notice-box" style={{ display: "grid", gap: 3 }}>
-                  <span>
-                    Ảnh bill đăng lên sẽ tự điền sẵn thông tin đơn:
-                  </span>
+                  <span>Thông tin đơn hiện tại:</span>
                   <strong>
                     {defaultSenderName ? `Khách: ${defaultSenderName}` : ""}
                     {defaultSenderName && defaultQuantity ? " · " : ""}

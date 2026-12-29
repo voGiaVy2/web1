@@ -2608,3 +2608,34 @@ textarea:focus-visible,
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+
+.tx-paid-btn {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--good) 32%, transparent);
+  background: var(--good-soft);
+  color: var(--good);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font: 700 13px/1.2 var(--font-ui);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: filter 0.14s, transform 0.08s;
+}
+
+.tx-paid-btn:hover {
+  filter: brightness(0.95);
+}
+
+.tx-paid-btn:active {
+  transform: translateY(1px);
+}
+
+.tx-paid-sub {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 11px/1 var(--font-ui);
+  opacity: 0.9;
+}
