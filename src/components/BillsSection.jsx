@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
-  Download,
   ImagePlus,
   Trash2,
   Upload,
@@ -145,9 +144,6 @@ export default function BillsSection({
                     >
                       <CheckCircle2 size={15} />
                       <span>Đã thanh toán</span>
-                      <span className="tx-paid-sub">
-                        <Download size={12} /> Tải ảnh bill
-                      </span>
                     </button>
 
                     <input
@@ -171,9 +167,6 @@ export default function BillsSection({
                     >
                       <CheckCircle2 size={15} />
                       <span>Đã thanh toán</span>
-                      <span className="tx-paid-sub">
-                        <Download size={12} /> Tải ảnh bill
-                      </span>
                     </button>
 
                     {bill.note && <div className="ro-note-line">{bill.note}</div>}
@@ -182,13 +175,6 @@ export default function BillsSection({
 
                 <div className="tx-foot">
                   <span className="tabular">{formatTime(bill.createdAt)}</span>
-                  <button
-                    type="button"
-                    className="tx-verify-btn verified"
-                    onClick={() => openBillDownloadView(bill)}
-                  >
-                    <Download size={11} /> Tải ảnh bill
-                  </button>
                 </div>
               </div>
             </li>

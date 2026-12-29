@@ -2615,10 +2615,12 @@ textarea:focus-visible,
   background: var(--good-soft);
   color: var(--good);
   border-radius: 10px;
-  padding: 9px 11px;
+  padding: 9px 12px;
   font: 700 13px/1.2 var(--font-ui);
+  white-space: nowrap;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   transition: filter 0.14s, transform 0.08s;
 }
