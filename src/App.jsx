@@ -1373,19 +1373,11 @@ export default function App() {
 
                   <BillsSection
                     bills={activeOrder.bills || []}
-                    rate={activeStats.rate}
-                    defaultSenderName={activeOrder.customerName || ""}
-                    defaultQuantity={
-                      activeStats.remainingQty > 0
-                        ? String(activeStats.remainingQty)
-                        : activeOrder.quantity || ""
-                    }
                     canEdit={canEdit && !activeOrder._fromSnapshot}
                     onAddBillFiles={handleAddBillFiles}
                     onUpdateBill={handleUpdateBill}
                     onDeleteBill={handleDeleteBill}
                     onZoom={setLightbox}
-                    onToast={showToast}
                   />
                 </div>
               ) : (
