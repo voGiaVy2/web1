@@ -358,65 +358,61 @@ export default function OrderBox({
           </div>
         </div>
 
-        {/* Summary Numbers & Progress Bar */}
+        {/* Summary: money transferred so far (partial bills) vs total */}
         <div className="box-numbers">
           <div className="box-numbers-row">
             <div className="box-stat">
-              <span className="box-caption">Tổng đã dán bill</span>
+              <span className="box-caption">Đã chuyển</span>
               <div className="box-big">
-                <span>{formatQty(stats.paidQty)}</span>
-                {stats.targetQty > 0 && (
-                  <span className="box-of">/ {formatQty(stats.targetQty)}</span>
+                <span>{formatVnd(stats.paidVnd)}</span>
+                {stats.targetVnd > 0 && (
+                  <span className="box-of">/ {formatVnd(stats.targetVnd)}</span>
                 )}
               </div>
-              <div className="box-dong">
-                = {formatVnd(stats.paidVnd)}
-                {stats.targetVnd > 0 ? ` / ${formatVnd(stats.targetVnd)}` : ""}
+              <div className="small muted tabular">
+                SL {formatQty(stats.paidQty)}
+                {stats.targetQty > 0 ? ` / ${formatQty(stats.targetQty)}` : ""} ·{" "}
+                {stats.billCount} lần chuyển
               </div>
             </div>
 
             <div className="box-stat" style={{ textAlign: "right" }}>
               <span className="box-caption">
-                {stats.overQty > 0
-                  ? "Dư số lượng"
-                  : stats.targetQty > 0 && stats.remainingQty === 0
-                    ? "Trạng thái tiền"
-                    : "Còn thiếu"}
+                {stats.status === "paid" ? "Trạng thái" : "Còn thiếu"}
               </span>
-              <div
-                className={`box-needed-val${
-                  stats.targetQty > 0 && stats.remainingQty === 0 ? " done" : ""
-                }`}
-              >
-                {stats.overQty > 0
-                  ? `+${formatQty(stats.overQty)} (+${formatVnd(Math.round(stats.overQty * rateNum))})`
-                  : stats.targetQty > 0 && stats.remainingQty === 0
-                    ? "Đã đủ 100%"
-                    : stats.targetQty > 0
-                      ? `${formatQty(stats.remainingQty)} (${formatVnd(stats.remainingVnd)})`
-                      : "Chưa nhập SL"}
+              <div className={`box-needed-val${stats.status === "paid" ? " done" : ""}`}>
+                {stats.status === "paid"
+                  ? "✓ Hoàn thành"
+                  : stats.targetQty > 0
+                    ? formatVnd(stats.remainingVnd)
+                    : "Chưa nhập SL"}
               </div>
-              <div className="small muted tabular">
-                {stats.billCount} bill đã dán · {stats.verifiedCount} đã duyệt
-              </div>
+              {stats.status !== "paid" && stats.remainingQty > 0 && (
+                <div className="small muted tabular">
+                  Còn {formatQty(stats.remainingQty)} SL
+                </div>
+              )}
+              {stats.overQty > 0 && (
+                <div className="small tabular" style={{ color: "var(--warn)", fontWeight: 600 }}>
+                  Chuyển dư {formatVnd(Math.round(stats.overQty * rateNum))}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="bar" aria-label="Tiến độ thanh toán">
+          <div className="bar" aria-label="Tiến độ chuyển tiền">
             <div
-              className={`bar-fill${
-                stats.status === "paid" ? " paid" : stats.status === "full" ? " full" : ""
-              }`}
+              className={`bar-fill${stats.status === "paid" ? " paid" : ""}`}
               style={{ width: `${stats.progress}%` }}
             />
           </div>
 
           <div className="box-foot-row">
             <span className="stamp-inline">
-              {order.paid ? (
+              {stats.status === "paid" ? (
                 <>
                   <CheckCircle2 size={14} style={{ color: "var(--good)" }} />
-                  Đã thanh toán lúc {formatTime(order.paidAt)}
+                  Đã chuyển đủ · {formatTime(order.paidAt || order.updatedAt)}
                 </>
               ) : (
                 <>
@@ -426,30 +422,16 @@ export default function OrderBox({
               )}
             </span>
 
-            {canEdit && (
-              <div className="seg" role="group" aria-label="Trạng thái đơn">
-                <button
-                  type="button"
-                  className={!order.paid && stats.status === "collecting" ? "active collecting" : ""}
-                  onClick={() => handleSetStatus("collecting")}
-                >
-                  Đang gom
-                </button>
-                <button
-                  type="button"
-                  className={!order.paid && stats.status === "full" ? "active full" : ""}
-                  onClick={() => handleSetStatus("full")}
-                >
-                  Đủ tiền
-                </button>
-                <button
-                  type="button"
-                  className={order.paid ? "active paid" : ""}
-                  onClick={() => handleSetStatus("paid")}
-                >
-                  Đã thanh toán
-                </button>
-              </div>
+            {canEdit && !stats.autoComplete && (
+              <button
+                type="button"
+                className={`btn small${order.paid ? "" : " good"}`}
+                onClick={() => handleSetStatus(order.paid ? "collecting" : "paid")}
+                title="Chỉ dùng khi muốn tự xác nhận hoàn thành mà không cần đủ bill"
+              >
+                <CheckCircle2 size={13} />
+                {order.paid ? "Bỏ hoàn thành" : "Đánh dấu hoàn thành"}
+              </button>
             )}
           </div>
         </div>

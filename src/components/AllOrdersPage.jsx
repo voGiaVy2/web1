@@ -115,17 +115,12 @@ export default function AllOrdersPage({
     return [
       {
         key: "collecting",
-        label: "Đang gom",
+        label: "Chưa chuyển đủ",
         rows: filtered.filter((x) => x.stats.status === "collecting"),
       },
       {
-        key: "full",
-        label: "Đủ số lượng — chờ xác nhận",
-        rows: filtered.filter((x) => x.stats.status === "full"),
-      },
-      {
         key: "paid",
-        label: "Đã thanh toán",
+        label: "Hoàn thành (đã chuyển đủ)",
         rows: filtered.filter((x) => x.stats.status === "paid"),
       },
     ].filter((g) => statusFilter === "all" || g.key === statusFilter);
@@ -209,7 +204,7 @@ export default function AllOrdersPage({
             <span className="all-stat-value">{formatVnd(totals.targetVnd)}</span>
           </div>
           <div className="all-stat-card">
-            <span className="all-stat-label">Đã dán bill</span>
+            <span className="all-stat-label">Đã chuyển</span>
             <span className="all-stat-value good">{formatVnd(totals.paidVnd)}</span>
           </div>
           <div className="all-stat-card">
@@ -259,23 +254,15 @@ export default function AllOrdersPage({
               className={`status-filter-btn${statusFilter === "collecting" ? " active" : ""}`}
               onClick={() => setStatusFilter("collecting")}
             >
-              <span className="dot collecting" /> Đang gom{" "}
+              <span className="dot collecting" /> Chưa chuyển đủ{" "}
               <span className="tabular">({statusCounts.collecting})</span>
-            </button>
-            <button
-              type="button"
-              className={`status-filter-btn${statusFilter === "full" ? " active" : ""}`}
-              onClick={() => setStatusFilter("full")}
-            >
-              <span className="dot full" /> Đủ tiền{" "}
-              <span className="tabular">({statusCounts.full})</span>
             </button>
             <button
               type="button"
               className={`status-filter-btn${statusFilter === "paid" ? " active" : ""}`}
               onClick={() => setStatusFilter("paid")}
             >
-              <span className="dot paid" /> Đã thanh toán{" "}
+              <span className="dot paid" /> Hoàn thành{" "}
               <span className="tabular">({statusCounts.paid})</span>
             </button>
           </div>

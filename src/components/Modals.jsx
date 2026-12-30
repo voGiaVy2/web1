@@ -76,10 +76,10 @@ export function OrdersModal({
     const full = filtered.filter((x) => x.stats.status === "full");
     const paid = filtered.filter((x) => x.stats.status === "paid");
     return [
-      { key: "collecting", label: "Đang gom", rows: collecting },
-      { key: "full", label: "Đủ số lượng — chờ xác nhận", rows: full },
-      { key: "paid", label: "Đã thanh toán", rows: paid },
-    ];
+      { key: "collecting", label: "Chưa chuyển đủ", rows: collecting },
+      { key: "full", label: "Hoàn thành", rows: full },
+      { key: "paid", label: "Hoàn thành (đã chuyển đủ)", rows: paid },
+    ].filter((g) => g.key !== "full" || g.rows.length > 0);
   }, [filtered]);
 
   const totalRemainingVnd = useMemo(

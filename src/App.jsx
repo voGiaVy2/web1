@@ -103,8 +103,32 @@ export default function App() {
   const toastTimer = useRef(null);
   const syncRef = useRef(null);
   const dragDepthRef = useRef(0);
-  const orderPatchTimers = useRef(new Map());
-  const billPatchTimers = useRef(new Map());
+  const editSeqRef = useRef(0);
+  const orderPendingRef = useRef(new Map());
+  const billPendingRef = useRef(new Map());
+  const globalRatePendingRef = useRef({ value: null, version: 0, timer: null });
+
+  const mergeCloudOrdersWithPending = useCallback((serverOrders) => {
+    const oPending = orderPendingRef.current;
+    const bPending = billPendingRef.current;
+    if (!oPending.size && !bPending.size) return serverOrders;
+
+    return serverOrders.map((o) => {
+      const oEntry = oPending.get(o.id);
+      const nextBills = Array.isArray(o.bills)
+        ? o.bills.map((b) => {
+            const bEntry = bPending.get(b.id);
+            return bEntry && Object.keys(bEntry.patch).length
+              ? { ...b, ...bEntry.patch }
+              : b;
+          })
+        : o.bills;
+      if (oEntry && Object.keys(oEntry.patch).length) {
+        return { ...o, ...oEntry.patch, bills: nextBills };
+      }
+      return nextBills !== o.bills ? { ...o, bills: nextBills } : o;
+    });
+  }, []);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -168,8 +192,11 @@ export default function App() {
         if (cancelled || !data) return;
         setState((prev) => ({
           ...prev,
-          globalRate: data.globalRate,
-          orders: data.orders,
+          globalRate:
+            globalRatePendingRef.current.value !== null
+              ? globalRatePendingRef.current.value
+              : data.globalRate,
+          orders: mergeCloudOrdersWithPending(data.orders),
           guests: includeGuests ? data.guests : prev.guests,
         }));
       } catch (err) {
@@ -196,7 +223,7 @@ export default function App() {
       clearTimeout(debounce);
       unsubscribe();
     };
-  }, [isOwnerRoute, authSession]);
+  }, [isOwnerRoute, authSession, mergeCloudOrdersWithPending]);
 
   // Local mode cross-tab sync (when Supabase env vars are NOT set)
   useEffect(() => {
@@ -435,24 +462,55 @@ export default function App() {
 
       if (!isCloudEnabled) return;
 
-      // Debounce text changes, flush immediately for QR/paid status
-      const immediate = "qrUrl" in finalPatch || "paid" in finalPatch;
-      const key = orderId;
-      if (orderPatchTimers.current.has(key)) {
-        clearTimeout(orderPatchTimers.current.get(key));
+      // Accumulate patches per order with field-level versions so fast typing,
+      // tabbing between fields, and Supabase realtime echoes never overwrite/drop input.
+      let entry = orderPendingRef.current.get(orderId);
+      if (!entry) {
+        entry = { patch: {}, versions: {}, timer: null };
+        orderPendingRef.current.set(orderId, entry);
       }
+      for (const [field, value] of Object.entries(finalPatch)) {
+        const seq = ++editSeqRef.current;
+        entry.patch[field] = value;
+        entry.versions[field] = seq;
+      }
+
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+        entry.timer = null;
+      }
+
+      const immediate = "qrUrl" in finalPatch || "paid" in finalPatch;
       const flush = async () => {
-        orderPatchTimers.current.delete(key);
+        const current = orderPendingRef.current.get(orderId);
+        if (!current) return;
+        current.timer = null;
+        const toSend = { ...current.patch };
+        const sentVersions = { ...current.versions };
+        if (!Object.keys(toSend).length) {
+          orderPendingRef.current.delete(orderId);
+          return;
+        }
         try {
-          await updateOrderCloud(orderId, finalPatch);
+          await updateOrderCloud(orderId, toSend);
+          for (const [field, ver] of Object.entries(sentVersions)) {
+            if (current.versions[field] === ver) {
+              delete current.patch[field];
+              delete current.versions[field];
+            }
+          }
+          if (!Object.keys(current.patch).length && !current.timer) {
+            orderPendingRef.current.delete(orderId);
+          }
         } catch (err) {
           showToast(`Lưu cloud thất bại: ${err.message}`);
         }
       };
+
       if (immediate) {
         await flush();
       } else {
-        orderPatchTimers.current.set(key, setTimeout(flush, 350));
+        entry.timer = setTimeout(flush, 450);
       }
     },
     [canEdit, activeOrder, showToast]
@@ -507,6 +565,15 @@ export default function App() {
     const targetId = activeOrder.id;
     const targetQr = activeOrder.qrUrl;
     const targetBills = activeOrder.bills || [];
+
+    const pendingOrder = orderPendingRef.current.get(targetId);
+    if (pendingOrder?.timer) clearTimeout(pendingOrder.timer);
+    orderPendingRef.current.delete(targetId);
+    for (const b of targetBills) {
+      const pendingBill = billPendingRef.current.get(b.id);
+      if (pendingBill?.timer) clearTimeout(pendingBill.timer);
+      billPendingRef.current.delete(b.id);
+    }
 
     if (isCloudEnabled) {
       try {
@@ -587,21 +654,13 @@ export default function App() {
             )
           : compressed;
 
-        const orderStats = getOrderStats(activeOrder, state.globalRate);
-        const autoQty =
-          orderStats.remainingQty > 0
-            ? String(orderStats.remainingQty)
-            : activeOrder.quantity
-              ? String(activeOrder.quantity)
-              : "";
-
-        const newBills = uploadedUrls.map((imageUrl, idx) => ({
+        const newBills = uploadedUrls.map((imageUrl) => ({
           id: makeId(12),
           imageUrl,
           senderName: activeOrder.customerName || "",
-          quantity: idx === 0 ? autoQty : "",
+          quantity: "",
           note: "",
-          verified: true,
+          verified: false,
           createdAt: now,
         }));
 
@@ -623,14 +682,14 @@ export default function App() {
         }));
         showToast(
           newBills.length > 1
-            ? `Đã đăng ${newBills.length} ảnh bill đã thanh toán`
-            : "Đã đăng ảnh bill đã thanh toán"
+            ? `Đã đăng ${newBills.length} bill — nhập số lượng từng bill để cộng dồn`
+            : "Đã đăng bill — nhập số lượng lần chuyển này để cộng dồn"
         );
       } catch (err) {
         showToast(`Lỗi khi thêm bill: ${err.message}`);
       }
     },
-    [canEdit, activeOrder, state.globalRate, updateLocalState, showToast]
+    [canEdit, activeOrder, updateLocalState, showToast]
   );
 
   const handleUpdateBill = useCallback(
@@ -662,20 +721,51 @@ export default function App() {
 
       if (!isCloudEnabled) return;
 
-      const immediate = "verified" in patch;
-      if (billPatchTimers.current.has(billId)) {
-        clearTimeout(billPatchTimers.current.get(billId));
+      let entry = billPendingRef.current.get(billId);
+      if (!entry) {
+        entry = { patch: {}, versions: {}, timer: null };
+        billPendingRef.current.set(billId, entry);
       }
+      for (const [field, value] of Object.entries(patch)) {
+        const seq = ++editSeqRef.current;
+        entry.patch[field] = value;
+        entry.versions[field] = seq;
+      }
+
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+        entry.timer = null;
+      }
+
+      const immediate = "verified" in patch;
       const flush = async () => {
-        billPatchTimers.current.delete(billId);
+        const current = billPendingRef.current.get(billId);
+        if (!current) return;
+        current.timer = null;
+        const toSend = { ...current.patch };
+        const sentVersions = { ...current.versions };
+        if (!Object.keys(toSend).length) {
+          billPendingRef.current.delete(billId);
+          return;
+        }
         try {
-          await updateBillCloud(billId, patch);
+          await updateBillCloud(billId, toSend);
+          for (const [field, ver] of Object.entries(sentVersions)) {
+            if (current.versions[field] === ver) {
+              delete current.patch[field];
+              delete current.versions[field];
+            }
+          }
+          if (!Object.keys(current.patch).length && !current.timer) {
+            billPendingRef.current.delete(billId);
+          }
         } catch (err) {
           showToast(`Lưu bill thất bại: ${err.message}`);
         }
       };
+
       if (immediate) await flush();
-      else billPatchTimers.current.set(billId, setTimeout(flush, 350));
+      else entry.timer = setTimeout(flush, 450);
     },
     [canEdit, activeOrder, showToast]
   );
@@ -684,6 +774,10 @@ export default function App() {
     async (billId) => {
       if (!canEdit || !activeOrder || activeOrder._fromSnapshot) return;
       const targetBill = (activeOrder.bills || []).find((b) => b.id === billId);
+
+      const pendingBill = billPendingRef.current.get(billId);
+      if (pendingBill?.timer) clearTimeout(pendingBill.timer);
+      billPendingRef.current.delete(billId);
 
       if (isCloudEnabled) {
         try {
@@ -982,13 +1076,10 @@ export default function App() {
           </div>
           <div className="sb-summary-legend">
             <span className="legend-item">
-              <span className="dot collecting" /> {summary.collecting} gom
+              <span className="dot collecting" /> {summary.collecting} chưa đủ
             </span>
             <span className="legend-item">
-              <span className="dot full" /> {summary.full} đủ
-            </span>
-            <span className="legend-item">
-              <span className="dot paid" /> {summary.paid} xong
+              <span className="dot paid" /> {summary.paid} hoàn thành
             </span>
           </div>
           <button
@@ -1118,7 +1209,22 @@ export default function App() {
                   if (n !== null && n > 0) {
                     updateLocalState((prev) => ({ ...prev, globalRate: n }));
                     if (isCloudEnabled) {
-                      updateGlobalRateCloud(n).catch(() => {});
+                      const seq = ++editSeqRef.current;
+                      const ref = globalRatePendingRef.current;
+                      ref.value = n;
+                      ref.version = seq;
+                      if (ref.timer) clearTimeout(ref.timer);
+                      ref.timer = setTimeout(async () => {
+                        ref.timer = null;
+                        const sentVal = ref.value;
+                        const sentVer = ref.version;
+                        try {
+                          await updateGlobalRateCloud(sentVal);
+                          if (ref.version === sentVer) ref.value = null;
+                        } catch {
+                          // ignore
+                        }
+                      }, 450);
                     }
                   }
                 }}
@@ -1373,6 +1479,7 @@ export default function App() {
 
                   <BillsSection
                     bills={activeOrder.bills || []}
+                    rate={activeStats.rate}
                     canEdit={canEdit && !activeOrder._fromSnapshot}
                     onAddBillFiles={handleAddBillFiles}
                     onUpdateBill={handleUpdateBill}

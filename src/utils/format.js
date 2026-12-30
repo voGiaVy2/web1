@@ -58,10 +58,6 @@ export function getOrderStats(order, globalRate = DEFAULT_RATE) {
     if (b.verified) verifiedCount += 1;
   }
 
-  // If bills are uploaded without individual quantities, treat them as covering the order quantity
-  if (bills.length > 0 && paidQty === 0 && targetQty > 0) {
-    paidQty = targetQty;
-  }
 
   const paidVnd = Math.round(paidQty * rate);
   const remainingQty = Math.max(0, Number((targetQty - paidQty).toFixed(4)));
@@ -74,12 +70,9 @@ export function getOrderStats(order, globalRate = DEFAULT_RATE) {
         ? 100
         : 0;
 
-  let status = "collecting";
-  if (order.paid) {
-    status = "paid";
-  } else if (targetQty > 0 && paidQty >= targetQty) {
-    status = "full";
-  }
+  // Partial transfers add up; the order completes only when the transferred total covers it.
+  const autoComplete = targetQty > 0 && paidQty >= targetQty;
+  const status = order.paid || autoComplete ? "paid" : "collecting";
 
   return {
     rate,
@@ -92,6 +85,7 @@ export function getOrderStats(order, globalRate = DEFAULT_RATE) {
     overQty,
     progress,
     status,
+    autoComplete,
     billCount: bills.length,
     verifiedCount,
     missingQtyCount,
@@ -99,9 +93,9 @@ export function getOrderStats(order, globalRate = DEFAULT_RATE) {
 }
 
 export const STATUS_META = {
-  collecting: { label: "Đang gom", short: "Đang gom" },
-  full: { label: "Đủ số lượng", short: "Đủ tiền" },
-  paid: { label: "Đã thanh toán", short: "Đã TT" },
+  collecting: { label: "Chưa chuyển đủ", short: "Chưa đủ" },
+  full: { label: "Hoàn thành", short: "Hoàn thành" },
+  paid: { label: "Hoàn thành", short: "Hoàn thành" },
 };
 
 export function normalizeSearchText(str) {

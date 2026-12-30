@@ -2641,3 +2641,9 @@ textarea:focus-visible,
   font: 600 11px/1 var(--font-ui);
   opacity: 0.9;
 }
+
+.tx-paid-btn.pending {
+  background: var(--inset);
+  color: var(--fg2);
+  border-color: var(--border);
+}
