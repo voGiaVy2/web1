@@ -628,6 +628,119 @@ export default function App() {
     [canEdit, updateLocalState, showToast]
   );
 
+  const handleAddEmptyBill = useCallback(async () => {
+    if (!canEdit || !activeOrder || activeOrder._fromSnapshot) return;
+    const now = new Date().toISOString();
+    const newBill = {
+      id: makeId(12),
+      imageUrl: "",
+      senderName: activeOrder.customerName || "",
+      quantity: "",
+      note: "",
+      verified: false,
+      createdAt: now,
+    };
+
+    if (isCloudEnabled) {
+      try {
+        await insertBillCloud(activeOrder.id, newBill);
+      } catch (err) {
+        showToast(`Không tạo được bill: ${err.message}`);
+        return;
+      }
+    }
+
+    updateLocalState((prev) => ({
+      ...prev,
+      orders: prev.orders.map((o) =>
+        o.id === activeOrder.id
+          ? {
+              ...o,
+              bills: [newBill, ...(o.bills || [])],
+              updatedAt: now,
+            }
+          : o
+      ),
+    }));
+    showToast("Đã thêm bill — nhập SL và bấm Dán ảnh");
+  }, [canEdit, activeOrder, updateLocalState, showToast]);
+
+  const handleAttachBillImage = useCallback(
+    async (billId, dataUrl) => {
+      if (!canEdit || !activeOrder || activeOrder._fromSnapshot) return;
+      const orderId = activeOrder.id;
+      const targetBill = (activeOrder.bills || []).find((b) => b.id === billId);
+      const previousUrl = targetBill?.imageUrl || "";
+
+      let finalUrl = dataUrl;
+      if (isCloudEnabled) {
+        showToast("Đang tải ảnh bill lên cloud...");
+        try {
+          finalUrl = await uploadImageToCloud(dataUrl, `bills/${orderId}`);
+          if (previousUrl) deleteStorageImageByUrl(previousUrl);
+        } catch (err) {
+          showToast(`Lỗi tải ảnh bill: ${err.message}`);
+          return;
+        }
+      }
+
+      if (isCloudEnabled) {
+        let entry = billPendingRef.current.get(billId);
+        if (!entry) {
+          entry = { patch: {}, versions: {}, timer: null };
+          billPendingRef.current.set(billId, entry);
+        }
+        const ver = ++editSeqRef.current;
+        entry.patch.imageUrl = finalUrl;
+        entry.versions.imageUrl = ver;
+      }
+
+      // Optimistic UI update
+      setState((prev) => {
+        const next = {
+          ...prev,
+          orders: prev.orders.map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  bills: (o.bills || []).map((b) =>
+                    b.id === billId ? { ...b, imageUrl: finalUrl } : b
+                  ),
+                  updatedAt: new Date().toISOString(),
+                }
+              : o
+          ),
+        };
+        if (!isCloudEnabled) {
+          saveState(next);
+          syncRef.current?.notify();
+        }
+        return next;
+      });
+
+      if (isCloudEnabled) {
+        const entry = billPendingRef.current.get(billId);
+        const ver = entry?.versions?.imageUrl;
+        try {
+          await updateBillCloud(billId, { imageUrl: finalUrl });
+          if (entry && entry.versions.imageUrl === ver) {
+            delete entry.patch.imageUrl;
+            delete entry.versions.imageUrl;
+          }
+          if (entry && !Object.keys(entry.patch).length && !entry.timer) {
+            billPendingRef.current.delete(billId);
+          }
+        } catch (err) {
+          showToast(`Lưu ảnh bill thất bại: ${err.message}`);
+          return;
+        }
+      }
+
+      showToast("Đã dán ảnh bill");
+    },
+    [canEdit, activeOrder, showToast]
+  );
+
   const handleAddBillFiles = useCallback(
     async (files) => {
       if (!canEdit || !activeOrder || activeOrder._fromSnapshot || !files.length) return;
@@ -892,7 +1005,7 @@ export default function App() {
     const onPaste = (e) => {
       if (!activeOrder || shareModalTab || showOrders || lightbox) return;
       const target = e.target;
-      if (target && target.closest && target.closest(".box-qr")) return;
+      if (target && target.closest && (target.closest(".box-qr") || target.closest(".tx-card"))) return;
       const files = extractImageFiles(e.clipboardData);
       if (files.length) {
         e.preventDefault();
@@ -1481,7 +1594,8 @@ export default function App() {
                     bills={activeOrder.bills || []}
                     rate={activeStats.rate}
                     canEdit={canEdit && !activeOrder._fromSnapshot}
-                    onAddBillFiles={handleAddBillFiles}
+                    onAddEmptyBill={handleAddEmptyBill}
+                    onAttachBillImage={handleAttachBillImage}
                     onUpdateBill={handleUpdateBill}
                     onDeleteBill={handleDeleteBill}
                     onZoom={setLightbox}

@@ -2647,3 +2647,61 @@ textarea:focus-visible,
   color: var(--fg2);
   border-color: var(--border);
 }
+
+.tx-img-empty {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+  background: color-mix(in srgb, var(--inset) 70%, var(--surface));
+  border-bottom: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--fg2);
+}
+
+.tx-img-empty.ro {
+  color: var(--fg3);
+}
+
+.tx-img-empty-hint {
+  font-size: 11px;
+  color: var(--fg3);
+  line-height: 1.3;
+}
+
+.tx-replace {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(20, 20, 18, 0.65);
+  color: #fff;
+  font: 600 11px/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.tx-card:hover .tx-replace,
+.tx-card:focus-within .tx-replace {
+  opacity: 1;
+}
+
+.tx-replace:hover {
+  background: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .tx-replace {
+    opacity: 1;
+  }
+}

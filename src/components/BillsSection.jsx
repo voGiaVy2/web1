@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import {
   ClipboardPaste,
+  ImagePlus,
+  Plus,
   Trash2,
   Wallet,
 } from "lucide-react";
@@ -11,13 +13,19 @@ import {
   formatVnd,
   parseNumber,
 } from "../utils/format";
-import { readImagesFromClipboard } from "../utils/image";
+import {
+  compressImageToDataUrl,
+  extractImageFiles,
+  readImagesFromClipboard,
+} from "../utils/image";
+import { hasRealBillImage } from "../utils/supabase";
 
 export default function BillsSection({
   bills,
   rate,
   canEdit,
-  onAddBillFiles,
+  onAddEmptyBill,
+  onAttachBillImage,
   onUpdateBill,
   onDeleteBill,
   onZoom,
@@ -41,21 +49,59 @@ export default function BillsSection({
     );
   }, [bills, personFilter]);
 
-  async function handlePasteBill() {
+  async function applyImageFileToBill(billId, file) {
+    if (!canEdit || !file) return;
+    if (!file.type.startsWith("image/")) {
+      onToast?.("Chỉ hỗ trợ file ảnh (PNG, JPG, WebP...)");
+      return;
+    }
+    try {
+      const dataUrl = await compressImageToDataUrl(file, {
+        maxSide: 1200,
+        quality: 0.76,
+      });
+      await onAttachBillImage(billId, dataUrl);
+    } catch (err) {
+      onToast?.(`Lỗi khi dán ảnh bill: ${err.message}`);
+    }
+  }
+
+  async function handlePasteImageForBill(billId) {
     if (!canEdit) return;
     try {
       const files = await readImagesFromClipboard();
       if (!files.length) {
-        onToast?.("Clipboard chưa có ảnh bill. Copy ảnh bill rồi bấm lại nhé.");
+        onToast?.("Clipboard chưa có ảnh. Copy ảnh bill rồi bấm lại Dán ảnh nhé.");
         return;
       }
-      await onAddBillFiles(files);
+      await applyImageFileToBill(billId, files[0]);
     } catch (err) {
       onToast?.(err.message);
     }
   }
 
+  function handleCardPaste(e, billId) {
+    if (!canEdit) return;
+    const files = extractImageFiles(e.clipboardData);
+    if (files.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      applyImageFileToBill(billId, files[0]);
+    }
+  }
+
+  function handleCardDrop(e, billId) {
+    if (!canEdit) return;
+    const files = extractImageFiles(e.dataTransfer);
+    if (files.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      applyImageFileToBill(billId, files[0]);
+    }
+  }
+
   const openBillDownloadView = (bill, billVnd) => {
+    if (!hasRealBillImage(bill.imageUrl)) return;
     onZoom({
       src: bill.imageUrl,
       title: `Bill${bill.senderName ? ` — ${bill.senderName}` : ""}${
@@ -94,9 +140,9 @@ export default function BillsSection({
             <button
               type="button"
               className="btn primary small"
-              onClick={handlePasteBill}
+              onClick={onAddEmptyBill}
             >
-              <ClipboardPaste size={13} /> Dán bill
+              <Plus size={14} /> Đăng bill
             </button>
           )}
         </div>
@@ -108,13 +154,13 @@ export default function BillsSection({
         <ul className="tx-grid">
           {canEdit && bills.length === 0 && (
             <li className="tx-add">
-              <button type="button" onClick={handlePasteBill}>
+              <button type="button" onClick={onAddEmptyBill}>
                 <span className="tx-add-plus" aria-hidden="true">
-                  <ClipboardPaste size={20} />
+                  <Plus size={22} />
                 </span>
-                <span className="tx-add-title">Dán bill</span>
+                <span className="tx-add-title">Đăng bill</span>
                 <span className="tx-add-note">
-                  Bấm để dán thẳng ảnh bill đã copy (hoặc Ctrl+V)
+                  Tạo thẻ bill ngay — sau đó nhập số lượng và bấm Dán ảnh
                 </span>
               </button>
             </li>
@@ -124,22 +170,63 @@ export default function BillsSection({
             const qtyNum = parseNumber(bill.quantity);
             const billVnd = calcVnd(bill.quantity, rate);
             const missing = billVnd === null;
+            const hasImage = hasRealBillImage(bill.imageUrl);
 
             return (
-              <li key={bill.id} className={`tx-card${missing ? " needs-amount" : " verified"}`}>
+              <li
+                key={bill.id}
+                className={`tx-card${missing ? " needs-amount" : " verified"}`}
+                tabIndex={canEdit ? -1 : undefined}
+                onPaste={canEdit ? (e) => handleCardPaste(e, bill.id) : undefined}
+                onDragOver={canEdit ? (e) => e.preventDefault() : undefined}
+                onDrop={canEdit ? (e) => handleCardDrop(e, bill.id) : undefined}
+              >
                 <div className="tx-thumb-wrap">
-                  <button
-                    type="button"
-                    className="tx-thumb"
-                    onClick={() => openBillDownloadView(bill, billVnd)}
-                    aria-label="Xem và tải ảnh bill"
-                  >
-                    <img src={bill.imageUrl} alt={bill.senderName || "Ảnh bill"} />
-                  </button>
+                  {hasImage ? (
+                    <button
+                      type="button"
+                      className="tx-thumb"
+                      onClick={() => openBillDownloadView(bill, billVnd)}
+                      aria-label="Xem và tải ảnh bill"
+                    >
+                      <img src={bill.imageUrl} alt={bill.senderName || "Ảnh bill"} />
+                    </button>
+                  ) : canEdit ? (
+                    <div className="tx-img-empty">
+                      <ImagePlus size={22} strokeWidth={1.6} />
+                      <button
+                        type="button"
+                        className="btn primary small"
+                        onClick={() => handlePasteImageForBill(bill.id)}
+                      >
+                        <ClipboardPaste size={13} /> Dán ảnh
+                      </button>
+                      <span className="tx-img-empty-hint">hoặc Ctrl+V vào thẻ này</span>
+                    </div>
+                  ) : (
+                    <div className="tx-img-empty ro">
+                      <ImagePlus size={20} strokeWidth={1.5} />
+                      <span className="tx-img-empty-hint">Chưa đính kèm ảnh bill</span>
+                    </div>
+                  )}
 
-                  <span className={`tx-badge-corner${missing ? " warn" : " good"}`}>
-                    {missing ? "Chưa nhập số tiền" : `+ ${formatVnd(billVnd)}`}
-                  </span>
+                  {hasImage && (
+                    <span className={`tx-badge-corner${missing ? " warn" : " good"}`}>
+                      {missing ? "Chưa nhập SL" : `+ ${formatVnd(billVnd)}`}
+                    </span>
+                  )}
+
+                  {canEdit && hasImage && (
+                    <button
+                      type="button"
+                      className="tx-replace"
+                      onClick={() => handlePasteImageForBill(bill.id)}
+                      title="Dán ảnh bill khác từ clipboard"
+                      aria-label="Dán ảnh bill khác"
+                    >
+                      <ClipboardPaste size={13} /> Dán ảnh
+                    </button>
+                  )}
 
                   {canEdit && (
                     <button
@@ -198,10 +285,25 @@ export default function BillsSection({
                   <button
                     type="button"
                     className={`tx-paid-btn${missing ? " pending" : ""}`}
-                    onClick={() => openBillDownloadView(bill, billVnd)}
+                    onClick={() =>
+                      hasImage
+                        ? openBillDownloadView(bill, billVnd)
+                        : canEdit
+                          ? handlePasteImageForBill(bill.id)
+                          : undefined
+                    }
+                    disabled={!hasImage && !canEdit}
                   >
                     <Wallet size={15} />
-                    <span>{missing ? "Xem bill" : `Đã chuyển ${formatVnd(billVnd)}`}</span>
+                    <span>
+                      {missing
+                        ? hasImage
+                          ? "Xem bill"
+                          : canEdit
+                            ? "Dán ảnh bill"
+                            : "Chưa có ảnh"
+                        : `Đã chuyển ${formatVnd(billVnd)}`}
+                    </span>
                   </button>
 
                   {canEdit ? (

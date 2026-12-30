@@ -20,10 +20,19 @@ export const supabase = isCloudEnabled
     })
   : null;
 
+// Tiny 1x1 transparent PNG sentinel so bills can be created without an image
+// while staying compatible with the existing Postgres NOT NULL + data:image/ CHECK constraint.
+export const NO_BILL_IMAGE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+export function hasRealBillImage(url) {
+  return Boolean(url) && url !== NO_BILL_IMAGE;
+}
+
 function mapBillRow(b) {
   return {
     id: b.id,
-    imageUrl: b.image_url,
+    imageUrl: hasRealBillImage(b.image_url) ? b.image_url : "",
     senderName: b.sender_name || "",
     quantity: b.quantity || "",
     note: b.note || "",
@@ -200,7 +209,7 @@ export async function insertBillCloud(orderId, bill) {
   const { error } = await supabase.from("bills").insert({
     id: bill.id,
     order_id: orderId,
-    image_url: bill.imageUrl,
+    image_url: bill.imageUrl || NO_BILL_IMAGE,
     sender_name: bill.senderName || "",
     quantity: bill.quantity || "",
     note: bill.note || "",
@@ -213,6 +222,7 @@ export async function insertBillCloud(orderId, bill) {
 export async function updateBillCloud(billId, patch) {
   if (!supabase) return;
   const dbPatch = {};
+  if ("imageUrl" in patch) dbPatch.image_url = patch.imageUrl || NO_BILL_IMAGE;
   if ("senderName" in patch) dbPatch.sender_name = patch.senderName ?? "";
   if ("quantity" in patch) dbPatch.quantity = patch.quantity ?? "";
   if ("note" in patch) dbPatch.note = patch.note ?? "";
