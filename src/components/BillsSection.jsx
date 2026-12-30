@@ -1,5 +1,9 @@
-import { useMemo, useRef, useState } from "react";
-import { ImagePlus, Trash2, Upload, Wallet } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  ClipboardPaste,
+  Trash2,
+  Wallet,
+} from "lucide-react";
 import {
   calcVnd,
   formatQty,
@@ -7,6 +11,7 @@ import {
   formatVnd,
   parseNumber,
 } from "../utils/format";
+import { readImagesFromClipboard } from "../utils/image";
 
 export default function BillsSection({
   bills,
@@ -16,8 +21,8 @@ export default function BillsSection({
   onUpdateBill,
   onDeleteBill,
   onZoom,
+  onToast,
 }) {
-  const fileInputRef = useRef(null);
   const [personFilter, setPersonFilter] = useState("all");
 
   const people = useMemo(() => {
@@ -35,6 +40,20 @@ export default function BillsSection({
       (b) => ((b.senderName || "").trim() || "Chưa ghi tên") === personFilter
     );
   }, [bills, personFilter]);
+
+  async function handlePasteBill() {
+    if (!canEdit) return;
+    try {
+      const files = await readImagesFromClipboard();
+      if (!files.length) {
+        onToast?.("Clipboard chưa có ảnh bill. Copy ảnh bill rồi bấm lại nhé.");
+        return;
+      }
+      await onAddBillFiles(files);
+    } catch (err) {
+      onToast?.(err.message);
+    }
+  }
 
   const openBillDownloadView = (bill, billVnd) => {
     onZoom({
@@ -75,9 +94,9 @@ export default function BillsSection({
             <button
               type="button"
               className="btn primary small"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={handlePasteBill}
             >
-              <Upload size={13} /> Đăng bill
+              <ClipboardPaste size={13} /> Dán bill
             </button>
           )}
         </div>
@@ -89,13 +108,13 @@ export default function BillsSection({
         <ul className="tx-grid">
           {canEdit && bills.length === 0 && (
             <li className="tx-add">
-              <button type="button" onClick={() => fileInputRef.current?.click()}>
+              <button type="button" onClick={handlePasteBill}>
                 <span className="tx-add-plus" aria-hidden="true">
-                  <ImagePlus size={20} />
+                  <ClipboardPaste size={20} />
                 </span>
-                <span className="tx-add-title">Đăng bill</span>
+                <span className="tx-add-title">Dán bill</span>
                 <span className="tx-add-note">
-                  Khách chuyển nhiều lần thì đăng từng bill, web tự cộng dồn
+                  Bấm để dán thẳng ảnh bill đã copy (hoặc Ctrl+V)
                 </span>
               </button>
             </li>
@@ -205,21 +224,6 @@ export default function BillsSection({
             );
           })}
         </ul>
-      )}
-
-      {canEdit && (
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            const files = e.target.files ? [...e.target.files] : [];
-            if (files.length) onAddBillFiles(files);
-            e.target.value = "";
-          }}
-        />
       )}
     </section>
   );

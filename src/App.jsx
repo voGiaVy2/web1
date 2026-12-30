@@ -1485,6 +1485,7 @@ export default function App() {
                     onUpdateBill={handleUpdateBill}
                     onDeleteBill={handleDeleteBill}
                     onZoom={setLightbox}
+                    onToast={showToast}
                   />
                 </div>
               ) : (
