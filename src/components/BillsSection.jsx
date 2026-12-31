@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ClipboardPaste,
   ImagePlus,
@@ -32,6 +32,8 @@ export default function BillsSection({
   onToast,
 }) {
   const [personFilter, setPersonFilter] = useState("all");
+  const fileInputRef = useRef(null);
+  const targetBillIdRef = useRef(null);
 
   const people = useMemo(() => {
     const map = new Map();
@@ -80,6 +82,22 @@ export default function BillsSection({
     }
   }
 
+  function openFilePickerForBill(billId) {
+    if (!canEdit) return;
+    targetBillIdRef.current = billId;
+    fileInputRef.current?.click();
+  }
+
+  function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    const billId = targetBillIdRef.current;
+    e.target.value = "";
+    targetBillIdRef.current = null;
+    if (file && billId) {
+      applyImageFileToBill(billId, file);
+    }
+  }
+
   function handleCardPaste(e, billId) {
     if (!canEdit) return;
     const files = extractImageFiles(e.clipboardData);
@@ -114,6 +132,15 @@ export default function BillsSection({
 
   return (
     <section className="shots" aria-label="Ảnh bill chuyển khoản">
+      {canEdit && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={handleFileChange}
+        />
+      )}
       <div className="shots-head">
         <div className="shots-title-wrap">
           <h2 className="shots-title">Ảnh bill / Chuyển khoản</h2>
@@ -160,7 +187,7 @@ export default function BillsSection({
                 </span>
                 <span className="tx-add-title">Đăng bill</span>
                 <span className="tx-add-note">
-                  Tạo thẻ bill ngay — sau đó nhập số lượng và bấm Dán ảnh
+                  Tạo thẻ bill ngay — sau đó nhập số lượng và dán hoặc chọn ảnh
                 </span>
               </button>
             </li>
@@ -194,14 +221,25 @@ export default function BillsSection({
                   ) : canEdit ? (
                     <div className="tx-img-empty">
                       <ImagePlus size={22} strokeWidth={1.6} />
-                      <button
-                        type="button"
-                        className="btn primary small"
-                        onClick={() => handlePasteImageForBill(bill.id)}
-                      >
-                        <ClipboardPaste size={13} /> Dán ảnh
-                      </button>
-                      <span className="tx-img-empty-hint">hoặc Ctrl+V vào thẻ này</span>
+                      <div className="tx-img-empty-btns">
+                        <button
+                          type="button"
+                          className="btn primary small"
+                          onClick={() => handlePasteImageForBill(bill.id)}
+                        >
+                          <ClipboardPaste size={13} /> Dán ảnh
+                        </button>
+                        <button
+                          type="button"
+                          className="btn small"
+                          onClick={() => openFilePickerForBill(bill.id)}
+                        >
+                          <ImagePlus size={13} /> Chọn ảnh
+                        </button>
+                      </div>
+                      <span className="tx-img-empty-hint">
+                        hoặc Ctrl+V / kéo thả ảnh
+                      </span>
                     </div>
                   ) : (
                     <div className="tx-img-empty ro">
@@ -217,15 +255,26 @@ export default function BillsSection({
                   )}
 
                   {canEdit && hasImage && (
-                    <button
-                      type="button"
-                      className="tx-replace"
-                      onClick={() => handlePasteImageForBill(bill.id)}
-                      title="Dán ảnh bill khác từ clipboard"
-                      aria-label="Dán ảnh bill khác"
-                    >
-                      <ClipboardPaste size={13} /> Dán ảnh
-                    </button>
+                    <div className="tx-replace-group">
+                      <button
+                        type="button"
+                        className="tx-replace"
+                        onClick={() => handlePasteImageForBill(bill.id)}
+                        title="Dán ảnh bill khác từ clipboard"
+                        aria-label="Dán ảnh bill khác"
+                      >
+                        <ClipboardPaste size={13} /> Dán ảnh
+                      </button>
+                      <button
+                        type="button"
+                        className="tx-replace icon"
+                        onClick={() => openFilePickerForBill(bill.id)}
+                        title="Chọn ảnh bill khác từ thư viện"
+                        aria-label="Chọn ảnh bill khác từ thư viện"
+                      >
+                        <ImagePlus size={13} />
+                      </button>
+                    </div>
                   )}
 
                   {canEdit && (
